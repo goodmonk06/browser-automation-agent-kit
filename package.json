@@ -1,0 +1,43 @@
+{
+  "name": "browser-automation-agent-kit",
+  "version": "1.0.0",
+  "description": "A framework to define browser automation tasks (agents) and run them with logging and simple scheduling",
+  "main": "dist/index.js",
+  "bin": {
+    "agent-kit": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "ts-node src/cli.ts",
+    "start": "node dist/cli.js",
+    "worker": "ts-node src/queue/worker.ts",
+    "worker:prod": "node dist/queue/worker.js",
+    "test": "echo \"Tests coming soon\" && exit 0"
+  },
+  "keywords": [
+    "playwright",
+    "automation",
+    "scraping",
+    "browser",
+    "agent"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "playwright": "^1.40.0",
+    "commander": "^11.1.0",
+    "bullmq": "^4.15.0",
+    "ioredis": "^5.3.2",
+    "better-sqlite3": "^9.2.2",
+    "winston": "^3.11.0",
+    "dotenv": "^16.3.1",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.5",
+    "@types/better-sqlite3": "^7.6.8",
+    "@types/uuid": "^9.0.7",
+    "typescript": "^5.3.3",
+    "ts-node": "^10.9.2"
+  }
+}
