@@ -1,4 +1,5 @@
 import { AgentDefinition, AgentContext, AgentResult } from '../core/types';
+import { z } from 'zod';
 
 /**
  * Agent to scrape latest articles from a news/blog website
@@ -9,33 +10,13 @@ export const scrapeLatestArticlesAgent: AgentDefinition = {
   name: 'Scrape Latest Articles',
   description: 'Scrapes latest articles from a website using customizable selectors',
 
-  argsSchema: {
-    url: {
-      type: 'string',
-      required: true,
-      description: 'The URL of the website to scrape'
-    },
-    articleSelector: {
-      type: 'string',
-      required: false,
-      description: 'CSS selector for article containers (default: article, .post, .article)'
-    },
-    titleSelector: {
-      type: 'string',
-      required: false,
-      description: 'CSS selector for article titles (default: h1, h2, .title, .headline)'
-    },
-    linkSelector: {
-      type: 'string',
-      required: false,
-      description: 'CSS selector for article links (default: a)'
-    },
-    limit: {
-      type: 'number',
-      required: false,
-      description: 'Maximum number of articles to scrape (default: 10)'
-    }
-  },
+  argsSchema: z.object({
+    url: z.string().url('Must be a valid URL'),
+    articleSelector: z.string().optional(),
+    titleSelector: z.string().optional(),
+    linkSelector: z.string().optional(),
+    limit: z.number().positive().max(100).optional().default(10)
+  }),
 
   async run(context: AgentContext): Promise<AgentResult> {
     const { page, log, args } = context;

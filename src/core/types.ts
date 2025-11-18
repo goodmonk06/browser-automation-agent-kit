@@ -1,4 +1,5 @@
 import { Browser, Page } from 'playwright';
+import { z } from 'zod';
 
 /**
  * Status of an agent run
@@ -44,9 +45,9 @@ export interface AgentDefinition {
    */
   run: (context: AgentContext) => Promise<AgentResult>;
   /**
-   * Optional schema for validating arguments
+   * Optional Zod schema for validating arguments
    */
-  argsSchema?: Record<string, any>;
+  argsSchema?: z.ZodSchema<any>;
 }
 
 /**

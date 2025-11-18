@@ -1,214 +1,265 @@
 # Browser Automation Agent Kit
 
-A powerful framework for defining and running browser automation tasks ("agents") with Playwright, featuring comprehensive logging, simple scheduling, and queue-based execution.
+A production-ready framework for defining and running browser automation tasks ("agents") with comprehensive logging, scheduling, and queue-based execution.
 
-## Features
+## Overview
 
-- **Agent-Based Architecture**: Define reusable browser automation tasks as agents
-- **CLI Interface**: Easy-to-use command-line interface for running and managing agents
-- **Queue System**: Background job processing with BullMQ and Redis
-- **Persistent Storage**: SQLite-based storage for tracking agent runs and logs
-- **Built-in Agents**: Ready-to-use agents for common tasks
+The Browser Automation Agent Kit provides a structured approach to browser automation by treating automation tasks as reusable "agents." Each agent encapsulates a specific automation workflow (e.g., checking website status, scraping articles) and can be executed immediately via CLI or queued for background processing.
+
+### Key Features
+
+- **Agent-Based Architecture**: Define reusable, testable automation tasks
+- **Type-Safe with Validation**: Full TypeScript support with Zod schema validation
+- **Multiple Execution Modes**: Direct CLI execution or queue-based background processing
+- **Persistent Storage**: SQLite-based tracking of all agent runs with comprehensive logging
+- **Production Ready**: Docker support, comprehensive tests, error handling
 - **Extensible**: Easy to add custom agents for your specific needs
 
 ## Tech Stack
 
-- **Node.js + TypeScript**: Type-safe development
-- **Playwright**: Reliable browser automation
-- **BullMQ + Redis**: Robust job queue system
-- **Commander.js**: Full-featured CLI
-- **SQLite**: Lightweight, persistent storage
-- **Winston**: Comprehensive logging
+- **Runtime**: Node.js 20+ with TypeScript
+- **Browser Automation**: Playwright (Chromium)
+- **Queue System**: BullMQ + Redis
+- **Storage**: SQLite (better-sqlite3)
+- **Validation**: Zod
+- **Testing**: Vitest
+- **CLI**: Commander.js
+- **Logging**: Winston
 
-## Installation
+## Domain Model
 
-```bash
-npm install
+### Core Entities
+
+```
+AgentDefinition
+├── id: unique identifier
+├── name: human-readable name
+├── description: what the agent does
+├── argsSchema: Zod schema for validation
+└── run(): async execution function
+
+AgentRun (persisted)
+├── id: UUID
+├── agentName: which agent was run
+├── argsJson: arguments passed
+├── status: pending | running | success | failed
+├── logs: complete execution logs
+├── result: JSON result data
+├── startedAt: timestamp
+└── finishedAt: timestamp
 ```
 
-### Prerequisites
+### Built-in Agents
 
-- Node.js 18+
-- Redis server (for queue functionality)
+1. **check-website-status**: Monitors website accessibility, measures performance, captures screenshots
+2. **scrape-latest-articles**: Generic article scraper with customizable CSS selectors
 
-### Setup
+## Getting Started
 
-1. Copy the example environment file:
-```bash
-cp .env.example .env
-```
+### Requirements
 
-2. Configure your environment variables in `.env`:
-```env
-REDIS_HOST=localhost
-REDIS_PORT=6379
-DATABASE_PATH=./agent-runs.sqlite
-LOG_LEVEL=info
-HEADLESS=true
-```
+- Node.js 20+
+- Redis (for queue functionality)
+- Docker & Docker Compose (optional, recommended)
 
-3. Install Playwright browsers:
-```bash
-npx playwright install
-```
+### Local Setup
 
-4. Build the project:
-```bash
-npm run build
-```
+1. **Clone and install dependencies**:
+   ```bash
+   git clone <repository-url>
+   cd browser-automation-agent-kit
+   npm install
+   ```
 
-## Quick Start
+2. **Configure environment**:
+   ```bash
+   cp .env.example .env
+   # Edit .env as needed
+   ```
 
-### List Available Agents
+3. **Install Playwright browsers**:
+   ```bash
+   npx playwright install chromium
+   ```
 
-```bash
-npm run dev list
-```
+4. **Build the project**:
+   ```bash
+   npm run build
+   ```
 
-### Run an Agent Immediately
+5. **Run your first agent**:
+   ```bash
+   # List available agents
+   npm run dev list
 
-Check if a website is accessible:
+   # Run an agent
+   npm run demo:check-website
+   ```
+
+### Docker Setup (Recommended)
+
+1. **Start all services**:
+   ```bash
+   docker-compose up -d
+   ```
+
+   This starts:
+   - Redis (queue backend)
+   - Agent Kit CLI
+   - Background worker
+
+2. **Run an agent via Docker**:
+   ```bash
+   docker-compose run agent-kit npm start run check-website-status -- --args '{"url":"https://example.com"}'
+   ```
+
+3. **View logs**:
+   ```bash
+   docker-compose logs -f worker
+   ```
+
+## Example Flow: Website Status Monitoring
+
+This demonstrates the complete vertical slice from agent execution to result retrieval.
+
+### 1. Run the Agent
+
 ```bash
 npm run dev run check-website-status -- --args '{"url":"https://example.com"}'
 ```
 
-Scrape latest articles from a website:
+### 2. What Happens
+
+1. **Validation**: Arguments are validated against Zod schema
+2. **Browser Launch**: Playwright launches Chromium in headless mode
+3. **Execution**: Agent navigates to URL, measures performance, captures screenshot
+4. **Storage**: Run details, logs, and results saved to SQLite
+5. **Cleanup**: Browser closes, resources released
+
+### 3. View Results
+
 ```bash
-npm run dev run scrape-latest-articles -- --args '{"url":"https://news.ycombinator.com","limit":5}'
+# See run history
+npm run dev history
+
+# View specific run details
+npm run dev show <run-id>
+
+# Check statistics
+npm run dev stats
 ```
 
-### Enqueue an Agent for Background Execution
+### 4. Background Processing (Optional)
 
 ```bash
 # Enqueue a job
 npm run dev enqueue check-website-status -- --args '{"url":"https://example.com"}'
 
-# Start a worker to process jobs (in another terminal)
+# Start worker (in another terminal)
 npm run worker
 ```
 
-### View Run History
+## CLI Commands
+
+### Core Commands
 
 ```bash
-# View all runs
-npm run dev history
+# List all available agents
+npm run dev list
 
-# View runs for a specific agent
-npm run dev history -- --agent check-website-status
+# Run an agent immediately
+npm run dev run <agent-name> -- --args '{"key":"value"}'
 
-# View details of a specific run
+# Enqueue for background execution
+npm run dev enqueue <agent-name> -- --args '{"key":"value"}'
+
+# View run history
+npm run dev history [--agent <name>] [--limit <n>]
+
+# Show run details
 npm run dev show <run-id>
-```
 
-### View Statistics
-
-```bash
+# View statistics
 npm run dev stats
 ```
 
-## Built-in Agents
+### Development Commands
 
-### 1. check-website-status
-
-Checks if a website is accessible, measures load time, and captures a screenshot.
-
-**Arguments:**
-- `url` (required): The URL to check
-- `timeout` (optional): Timeout in milliseconds (default: 30000)
-
-**Example:**
 ```bash
-npm run dev run check-website-status -- --args '{"url":"https://github.com","timeout":10000}'
-```
+# Run tests
+npm test                # Run all tests
+npm run test:watch      # Watch mode
+npm run test:coverage   # With coverage
 
-### 2. scrape-latest-articles
+# Linting
+npm run lint            # Type check
 
-Scrapes latest articles from a website using customizable CSS selectors.
+# Build
+npm run build           # Compile TypeScript
 
-**Arguments:**
-- `url` (required): The URL of the website to scrape
-- `articleSelector` (optional): CSS selector for article containers
-- `titleSelector` (optional): CSS selector for article titles
-- `linkSelector` (optional): CSS selector for article links
-- `limit` (optional): Maximum number of articles to scrape (default: 10)
-
-**Example:**
-```bash
-npm run dev run scrape-latest-articles -- --args '{"url":"https://news.ycombinator.com","limit":10}'
+# Demo scripts
+npm run demo:check-website  # Check example.com
+npm run demo:scrape         # Scrape Hacker News
 ```
 
 ## Creating Custom Agents
 
-Custom agents are easy to create! Here's a step-by-step guide:
+### 1. Create Agent File
 
-### 1. Create Your Agent File
-
-Create a new file in `src/agents/`, for example `src/agents/myCustomAgent.ts`:
+Create `src/agents/myAgent.ts`:
 
 ```typescript
 import { AgentDefinition, AgentContext, AgentResult } from '../core/types';
+import { z } from 'zod';
 
-export const myCustomAgent: AgentDefinition = {
-  id: 'my-custom-agent',
+export const myAgent: AgentDefinition = {
+  id: 'my-agent',
   name: 'My Custom Agent',
-  description: 'Description of what your agent does',
+  description: 'What your agent does',
 
-  argsSchema: {
-    url: {
-      type: 'string',
-      required: true,
-      description: 'The URL to process'
-    },
-    // Add more argument definitions as needed
-  },
+  // Validation schema
+  argsSchema: z.object({
+    url: z.string().url(),
+    count: z.number().positive().max(100).default(10)
+  }),
 
+  // Execution logic
   async run(context: AgentContext): Promise<AgentResult> {
     const { page, log, args } = context;
 
     try {
-      log('Starting custom agent...');
+      log(`Starting...`);
 
-      // Navigate to URL
-      await page.goto(args.url as string);
+      await page.goto(args.url);
+      log(`Navigated to ${args.url}`);
 
       // Your automation logic here
       const title = await page.title();
-      log(`Page title: ${title}`);
 
-      // Return success result
       return {
         success: true,
-        data: {
-          title,
-          url: args.url
-        }
+        data: { title, url: args.url }
       };
-
     } catch (error: any) {
       log(`Error: ${error.message}`, 'error');
-      return {
-        success: false,
-        error: error.message
-      };
+      return { success: false, error: error.message };
     }
   }
 };
 ```
 
-### 2. Register Your Agent
+### 2. Register Agent
 
-Add your agent to `src/agents/index.ts`:
+In `src/agents/index.ts`:
 
 ```typescript
-export { myCustomAgent } from './myCustomAgent';
-
-import { myCustomAgent } from './myCustomAgent';
-// ... other imports
+export { myAgent } from './myAgent';
+import { myAgent } from './myAgent';
 
 export const builtInAgents: AgentDefinition[] = [
   checkWebsiteStatusAgent,
   scrapeLatestArticlesAgent,
-  myCustomAgent  // Add your agent here
+  myAgent  // Add here
 ];
 ```
 
@@ -216,57 +267,12 @@ export const builtInAgents: AgentDefinition[] = [
 
 ```bash
 npm run build
-npm run dev run my-custom-agent -- --args '{"url":"https://example.com"}'
+npm run dev run my-agent -- --args '{"url":"https://example.com","count":5}'
 ```
 
-## Agent Context API
+## Programmatic Usage
 
-When creating agents, you have access to the `AgentContext` object:
-
-```typescript
-interface AgentContext {
-  browser: Browser;        // Playwright Browser instance
-  page: Page;             // Playwright Page instance
-  log: (message: string, level?: 'info' | 'warn' | 'error') => void;
-  args: Record<string, any>;  // Arguments passed to the agent
-}
-```
-
-## CLI Commands Reference
-
-### `agent-kit list`
-List all available agents
-
-### `agent-kit run <agentName>`
-Run an agent immediately
-
-Options:
-- `-a, --args <json>`: JSON string of arguments
-
-### `agent-kit enqueue <agentName>`
-Enqueue an agent for background execution
-
-Options:
-- `-a, --args <json>`: JSON string of arguments
-- `-p, --priority <number>`: Job priority (higher = more important)
-- `-d, --delay <ms>`: Delay before execution in milliseconds
-
-### `agent-kit history`
-View agent run history
-
-Options:
-- `-a, --agent <name>`: Filter by agent name
-- `-l, --limit <number>`: Number of runs to show
-
-### `agent-kit show <runId>`
-Show details of a specific agent run
-
-### `agent-kit stats`
-View agent execution statistics
-
-## Using as a Library
-
-You can also use the agent kit programmatically in your own Node.js applications:
+You can also use the framework as a library:
 
 ```typescript
 import {
@@ -274,16 +280,16 @@ import {
   browserManager,
   storage,
   AgentRunner,
-  builtInAgents
+  checkWebsiteStatusAgent
 } from 'browser-automation-agent-kit';
 
 // Register agents
-agentRegistry.registerMany(builtInAgents);
+agentRegistry.register(checkWebsiteStatusAgent);
 
 // Create runner
 const runner = new AgentRunner(browserManager, storage);
 
-// Run an agent
+// Execute
 const agent = agentRegistry.get('check-website-status');
 const result = await runner.runAgent(agent, {
   url: 'https://example.com'
@@ -291,29 +297,46 @@ const result = await runner.runAgent(agent, {
 
 console.log(result);
 
-// Clean up
+// Cleanup
 await browserManager.close();
+storage.close();
 ```
 
-## Queue Worker
+See `examples/programmatic-usage.ts` for a complete example.
 
-For background job processing, run the worker:
+## Testing
+
+The project includes comprehensive tests covering:
+
+- **Agent Registry**: Registration, retrieval, lifecycle
+- **Storage**: CRUD operations, filtering, statistics
+- **Validation**: Zod schema validation, error handling, defaults
 
 ```bash
-# Development
-npm run worker
-
-# Production
-npm run build
-npm run worker:prod
+npm test                    # Run all tests
+npm run test:watch          # Watch mode
+npm run test:coverage       # Coverage report
 ```
 
-The worker will:
-- Process jobs from the Redis queue
-- Automatically retry failed jobs (3 attempts)
-- Keep completed jobs for 24 hours
-- Keep failed jobs for 7 days
-- Support graceful shutdown (SIGTERM, SIGINT)
+All tests use in-memory/temporary databases and mock browsers where appropriate.
+
+## Environment Variables
+
+```env
+# Redis (for queue functionality)
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_PASSWORD=
+
+# Database
+DATABASE_PATH=./agent-runs.sqlite
+
+# Logging
+LOG_LEVEL=info              # debug | info | warn | error
+
+# Browser
+HEADLESS=true               # Run browser in headless mode
+```
 
 ## Project Structure
 
@@ -326,129 +349,119 @@ browser-automation-agent-kit/
 │   │   └── index.ts
 │   ├── core/                # Core framework
 │   │   ├── types.ts         # TypeScript types
-│   │   ├── browserManager.ts # Browser lifecycle
-│   │   ├── agentRunner.ts   # Agent execution
 │   │   ├── agentRegistry.ts # Agent management
-│   │   ├── storage.ts       # SQLite storage
-│   │   └── logger.ts        # Logging utilities
+│   │   ├── agentRunner.ts   # Execution engine
+│   │   ├── browserManager.ts # Browser lifecycle
+│   │   ├── storage.ts       # SQLite persistence
+│   │   ├── logger.ts        # Logging utilities
+│   │   └── __tests__/       # Unit tests
 │   ├── queue/               # Queue infrastructure
 │   │   ├── queue.ts         # BullMQ setup
-│   │   └── worker.ts        # Job worker
+│   │   └── worker.ts        # Background worker
 │   ├── cli.ts              # CLI implementation
 │   └── index.ts            # Library exports
+├── examples/                # Usage examples
 ├── logs/                   # Log files
 ├── screenshots/            # Captured screenshots
-├── agent-runs.sqlite      # Run history database
-├── package.json
-├── tsconfig.json
-└── README.md
+├── docker-compose.yml      # Docker orchestration
+├── Dockerfile              # Container definition
+├── vitest.config.ts        # Test configuration
+└── agent-runs.sqlite       # SQLite database
 ```
 
 ## Storage
 
-Agent runs are stored in a SQLite database (`agent-runs.sqlite` by default). Each run includes:
+All agent runs are persisted to SQLite with:
 
 - Unique run ID
-- Agent name
-- Arguments (JSON)
-- Status (pending, running, success, failed, cancelled)
-- Complete logs
+- Agent name and arguments
+- Complete execution logs
+- Success/failure status
 - Result data
 - Error messages
 - Timestamps
 
-## Logging
-
-Logs are written to:
-- Console (formatted, colorized)
-- `logs/combined.log` (all logs)
-- `logs/error.log` (errors only)
-- Agent run records (per-run logs)
-
-Configure log level via `LOG_LEVEL` environment variable.
-
-## Integration with Other Repos
-
-Other repositories can integrate with this agent kit in several ways:
-
-### 1. Via CLI
-
-```bash
-# Install globally or use npx
-npm install -g browser-automation-agent-kit
-
-# Run from any repo
-agent-kit run check-website-status --args '{"url":"https://example.com"}'
-```
-
-### 2. Via Queue
+Query runs programmatically:
 
 ```typescript
-import { agentQueue } from 'browser-automation-agent-kit';
+import { storage } from 'browser-automation-agent-kit';
 
-// Enqueue a job
-await agentQueue.add('check-website-status', {
-  agentName: 'check-website-status',
-  args: { url: 'https://example.com' }
-});
+const runs = storage.getAllRuns('check-website-status', 10);
+const stats = storage.getStats();
 ```
 
-### 3. As a Library
+## Future Extensions
 
-```typescript
-import { agentRegistry, AgentRunner } from 'browser-automation-agent-kit';
+Potential enhancements for production deployments:
 
-// Use the agent framework directly
-```
+### Near-term
+- [ ] Add more built-in agents (form filling, PDF generation, data extraction)
+- [ ] Implement cron-based scheduling
+- [ ] Add webhook notifications for run completion
+- [ ] Screenshot comparison and visual regression testing
+- [ ] Metrics and monitoring integration (Prometheus, Datadog)
+
+### Long-term
+- [ ] Web dashboard (Next.js) for viewing runs and managing agents
+- [ ] Agent composition and pipelines
+- [ ] Distributed execution across multiple workers
+- [ ] Cloud storage integration for screenshots/artifacts
+- [ ] Advanced retry strategies and circuit breakers
+- [ ] Agent marketplace/plugin system
 
 ## Troubleshooting
 
 ### Redis Connection Issues
 
-If you see Redis connection errors:
-1. Make sure Redis is running: `redis-cli ping` should return `PONG`
-2. Check your `.env` configuration
-3. Verify Redis host and port are correct
+**Problem**: `ECONNREFUSED 127.0.0.1:6379`
 
-### Playwright Installation
+**Solution**:
+```bash
+# Check Redis is running
+redis-cli ping  # Should return PONG
 
-If browsers aren't installing:
+# Or use Docker
+docker-compose up redis -d
+```
+
+### Playwright Browser Not Found
+
+**Problem**: `browserType.launch: Executable doesn't exist`
+
+**Solution**:
 ```bash
 npx playwright install chromium
 ```
 
-### Headless Mode
+### TypeScript Errors
 
-To see the browser while developing, set in `.env`:
+**Problem**: Type errors during development
+
+**Solution**:
+```bash
+npm run lint  # Check for type errors
+npm run build # Compile and catch errors
 ```
-HEADLESS=false
-```
 
-## Future Enhancements
+## Contributing
 
-Potential additions:
-- Web UI dashboard for viewing runs (Next.js)
-- More built-in agents (form filling, data extraction, etc.)
-- Agent scheduling with cron expressions
-- Webhook notifications
-- Screenshot comparison
-- Parallel execution support
-- Agent composition (chains/pipelines)
+Contributions welcome! To add a new agent:
+
+1. Create agent file in `src/agents/`
+2. Add Zod schema for validation
+3. Export from `src/agents/index.ts`
+4. Add to `builtInAgents` array
+5. Add tests in `src/core/__tests__/`
+6. Update README
+7. Submit pull request
 
 ## License
 
 MIT
 
-## Contributing
-
-Contributions are welcome! To add a new agent:
-
-1. Create your agent file in `src/agents/`
-2. Export it in `src/agents/index.ts`
-3. Add it to `builtInAgents` array
-4. Update this README with agent documentation
-5. Submit a pull request
-
 ## Support
 
-For issues and questions, please open an issue on GitHub.
+For issues and questions:
+- Open an issue on GitHub
+- Check existing documentation
+- Review examples in `examples/`

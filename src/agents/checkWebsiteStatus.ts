@@ -1,4 +1,5 @@
 import { AgentDefinition, AgentContext, AgentResult } from '../core/types';
+import { z } from 'zod';
 import path from 'path';
 import fs from 'fs';
 
@@ -10,18 +11,10 @@ export const checkWebsiteStatusAgent: AgentDefinition = {
   name: 'Check Website Status',
   description: 'Checks if a website is accessible, measures load time, and captures a screenshot',
 
-  argsSchema: {
-    url: {
-      type: 'string',
-      required: true,
-      description: 'The URL to check'
-    },
-    timeout: {
-      type: 'number',
-      required: false,
-      description: 'Timeout in milliseconds (default: 30000)'
-    }
-  },
+  argsSchema: z.object({
+    url: z.string().url('Must be a valid URL'),
+    timeout: z.number().positive().optional().default(30000)
+  }),
 
   async run(context: AgentContext): Promise<AgentResult> {
     const { page, log, args } = context;

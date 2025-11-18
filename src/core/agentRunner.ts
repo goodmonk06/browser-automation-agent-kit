@@ -23,10 +23,25 @@ export class AgentRunner {
     args: Record<string, any> = {},
     runId?: string
   ): Promise<AgentResult> {
+    // Validate arguments if schema is provided
+    let validatedArgs = args;
+    if (agent.argsSchema) {
+      try {
+        validatedArgs = agent.argsSchema.parse(args);
+      } catch (error: any) {
+        const errorMessage = `Validation error: ${error.message}`;
+        logger.error(errorMessage, error);
+        return {
+          success: false,
+          error: errorMessage
+        };
+      }
+    }
+
     // Create or get run record
     const agentRun = runId
       ? this.storage.getRun(runId)
-      : this.storage.createRun(agent.id, args);
+      : this.storage.createRun(agent.id, validatedArgs);
 
     if (!agentRun) {
       throw new Error(`Agent run ${runId} not found`);
@@ -46,7 +61,7 @@ export class AgentRunner {
       });
 
       memoryLogger.log(`Starting agent: ${agent.name}`);
-      memoryLogger.log(`Arguments: ${JSON.stringify(args, null, 2)}`);
+      memoryLogger.log(`Arguments: ${JSON.stringify(validatedArgs, null, 2)}`);
 
       // Launch browser and create page
       browser = await this.browserManager.launch();
@@ -61,7 +76,7 @@ export class AgentRunner {
         log: (message: string, level?: 'info' | 'warn' | 'error') => {
           memoryLogger.log(message, level);
         },
-        args
+        args: validatedArgs
       };
 
       // Execute agent

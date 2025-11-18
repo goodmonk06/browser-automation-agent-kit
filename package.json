@@ -12,7 +12,13 @@
     "start": "node dist/cli.js",
     "worker": "ts-node src/queue/worker.ts",
     "worker:prod": "node dist/queue/worker.js",
-    "test": "echo \"Tests coming soon\" && exit 0"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest run --coverage",
+    "lint": "tsc --noEmit",
+    "demo:check-website": "npm run dev run check-website-status -- --args '{\"url\":\"https://example.com\"}'",
+    "demo:scrape": "npm run dev run scrape-latest-articles -- --args '{\"url\":\"https://news.ycombinator.com\",\"limit\":5}'"
   },
   "keywords": [
     "playwright",
@@ -24,20 +30,23 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "playwright": "^1.40.0",
-    "commander": "^11.1.0",
-    "bullmq": "^4.15.0",
-    "ioredis": "^5.3.2",
     "better-sqlite3": "^9.2.2",
-    "winston": "^3.11.0",
+    "bullmq": "^4.15.0",
+    "commander": "^11.1.0",
     "dotenv": "^16.3.1",
-    "uuid": "^9.0.1"
+    "ioredis": "^5.3.2",
+    "playwright": "^1.40.0",
+    "uuid": "^9.0.1",
+    "winston": "^3.11.0",
+    "zod": "^4.1.12"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^20.10.5",
-    "@types/better-sqlite3": "^7.6.8",
     "@types/uuid": "^9.0.7",
+    "@vitest/ui": "^4.0.10",
+    "ts-node": "^10.9.2",
     "typescript": "^5.3.3",
-    "ts-node": "^10.9.2"
+    "vitest": "^4.0.10"
   }
 }
