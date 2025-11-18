@@ -135,7 +135,7 @@ export interface AgentTemplate {
 export interface NotificationConfig {
   id: string;
   name: string;
-  type: 'webhook' | 'email' | 'slack';
+  type: 'webhook' | 'email' | 'slack' | 'console';
   config: string; // JSON
   events: string[]; // run.success, run.failed, etc.
   enabled: boolean;
