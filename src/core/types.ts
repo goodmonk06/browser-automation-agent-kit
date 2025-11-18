@@ -84,4 +84,71 @@ export interface AgentJobData {
   agentName: string;
   args: Record<string, any>;
   runId?: string;
+  scheduleId?: string;
+}
+
+/**
+ * Schedule for recurring agent execution
+ */
+export interface AgentSchedule {
+  id: string;
+  agentName: string;
+  name: string;
+  description?: string;
+  cronExpression: string;
+  timezone: string;
+  argsJson: string;
+  enabled: boolean;
+  lastRunAt?: Date;
+  nextRunAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * Tag for categorizing agents and runs
+ */
+export interface Tag {
+  id: string;
+  name: string;
+  color?: string;
+  createdAt: Date;
+}
+
+/**
+ * Agent template for pre-configured setups
+ */
+export interface AgentTemplate {
+  id: string;
+  agentName: string;
+  name: string;
+  description: string;
+  argsJson: string;
+  tags: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/**
+ * Notification configuration
+ */
+export interface NotificationConfig {
+  id: string;
+  name: string;
+  type: 'webhook' | 'email' | 'slack';
+  config: string; // JSON
+  events: string[]; // run.success, run.failed, etc.
+  enabled: boolean;
+  createdAt: Date;
+}
+
+/**
+ * Domain event for extensibility
+ */
+export interface DomainEvent {
+  id: string;
+  type: string;
+  payload: any;
+  timestamp: Date;
+  metadata?: Record<string, any>;
 }

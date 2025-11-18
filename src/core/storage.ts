@@ -1,6 +1,13 @@
 import Database from 'better-sqlite3';
 import path from 'path';
-import { AgentRun, AgentRunStatus } from './types';
+import {
+  AgentRun,
+  AgentRunStatus,
+  AgentSchedule,
+  Tag,
+  AgentTemplate,
+  NotificationConfig
+} from './types';
 import { logger } from './logger';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -33,12 +40,72 @@ export class AgentRunStorage {
         error TEXT,
         started_at TEXT NOT NULL,
         finished_at TEXT,
+        schedule_id TEXT,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
 
       CREATE INDEX IF NOT EXISTS idx_agent_name ON agent_runs(agent_name);
       CREATE INDEX IF NOT EXISTS idx_status ON agent_runs(status);
       CREATE INDEX IF NOT EXISTS idx_started_at ON agent_runs(started_at);
+      CREATE INDEX IF NOT EXISTS idx_schedule_id ON agent_runs(schedule_id);
+
+      CREATE TABLE IF NOT EXISTS schedules (
+        id TEXT PRIMARY KEY,
+        agent_name TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT,
+        cron_expression TEXT NOT NULL,
+        timezone TEXT NOT NULL DEFAULT 'UTC',
+        args_json TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        last_run_at TEXT,
+        next_run_at TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_schedules_enabled ON schedules(enabled);
+      CREATE INDEX IF NOT EXISTS idx_schedules_next_run ON schedules(next_run_at);
+
+      CREATE TABLE IF NOT EXISTS tags (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE,
+        color TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS agent_templates (
+        id TEXT PRIMARY KEY,
+        agent_name TEXT NOT NULL,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        args_json TEXT NOT NULL,
+        tags TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_templates_agent ON agent_templates(agent_name);
+
+      CREATE TABLE IF NOT EXISTS notifications (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        config TEXT NOT NULL,
+        events TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_notifications_enabled ON notifications(enabled);
+
+      CREATE TABLE IF NOT EXISTS run_tags (
+        run_id TEXT NOT NULL,
+        tag_id TEXT NOT NULL,
+        PRIMARY KEY (run_id, tag_id),
+        FOREIGN KEY (run_id) REFERENCES agent_runs(id),
+        FOREIGN KEY (tag_id) REFERENCES tags(id)
+      );
     `);
 
     logger.info('Database schema initialized');
@@ -232,6 +299,310 @@ export class AgentRunStorage {
     });
 
     return { total, byStatus, byAgent };
+  }
+
+  // ==================== Schedule Methods ====================
+
+  /**
+   * Create a new schedule
+   */
+  createSchedule(data: Omit<AgentSchedule, 'id' | 'createdAt' | 'updatedAt'>): AgentSchedule {
+    const id = uuidv4();
+    const now = new Date();
+
+    const stmt = this.db.prepare(`
+      INSERT INTO schedules (id, agent_name, name, description, cron_expression, timezone, args_json, enabled, last_run_at, next_run_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    stmt.run(
+      id,
+      data.agentName,
+      data.name,
+      data.description || null,
+      data.cronExpression,
+      data.timezone,
+      data.argsJson,
+      data.enabled ? 1 : 0,
+      data.lastRunAt?.toISOString() || null,
+      data.nextRunAt?.toISOString() || null,
+      now.toISOString(),
+      now.toISOString()
+    );
+
+    logger.info(`Created schedule ${id} for agent ${data.agentName}`);
+    return { id, ...data, createdAt: now, updatedAt: now };
+  }
+
+  /**
+   * Get schedule by ID
+   */
+  getSchedule(id: string): AgentSchedule | null {
+    const stmt = this.db.prepare('SELECT * FROM schedules WHERE id = ?');
+    const row = stmt.get(id) as any;
+    return row ? this.rowToSchedule(row) : null;
+  }
+
+  /**
+   * Get all schedules
+   */
+  getAllSchedules(enabledOnly = false): AgentSchedule[] {
+    let query = 'SELECT * FROM schedules';
+    if (enabledOnly) {
+      query += ' WHERE enabled = 1';
+    }
+    query += ' ORDER BY created_at DESC';
+
+    const stmt = this.db.prepare(query);
+    const rows = stmt.all() as any[];
+    return rows.map(row => this.rowToSchedule(row));
+  }
+
+  /**
+   * Update schedule
+   */
+  updateSchedule(id: string, updates: Partial<AgentSchedule>): void {
+    const fields: string[] = ['updated_at = ?'];
+    const values: any[] = [new Date().toISOString()];
+
+    if (updates.name) {
+      fields.push('name = ?');
+      values.push(updates.name);
+    }
+    if (updates.description !== undefined) {
+      fields.push('description = ?');
+      values.push(updates.description);
+    }
+    if (updates.cronExpression) {
+      fields.push('cron_expression = ?');
+      values.push(updates.cronExpression);
+    }
+    if (updates.enabled !== undefined) {
+      fields.push('enabled = ?');
+      values.push(updates.enabled ? 1 : 0);
+    }
+    if (updates.lastRunAt) {
+      fields.push('last_run_at = ?');
+      values.push(updates.lastRunAt.toISOString());
+    }
+    if (updates.nextRunAt) {
+      fields.push('next_run_at = ?');
+      values.push(updates.nextRunAt.toISOString());
+    }
+
+    values.push(id);
+    const stmt = this.db.prepare(`UPDATE schedules SET ${fields.join(', ')} WHERE id = ?`);
+    stmt.run(...values);
+  }
+
+  /**
+   * Delete schedule
+   */
+  deleteSchedule(id: string): boolean {
+    const stmt = this.db.prepare('DELETE FROM schedules WHERE id = ?');
+    const result = stmt.run(id);
+    return result.changes > 0;
+  }
+
+  private rowToSchedule(row: any): AgentSchedule {
+    return {
+      id: row.id,
+      agentName: row.agent_name,
+      name: row.name,
+      description: row.description,
+      cronExpression: row.cron_expression,
+      timezone: row.timezone,
+      argsJson: row.args_json,
+      enabled: row.enabled === 1,
+      lastRunAt: row.last_run_at ? new Date(row.last_run_at) : undefined,
+      nextRunAt: row.next_run_at ? new Date(row.next_run_at) : undefined,
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at)
+    };
+  }
+
+  // ==================== Tag Methods ====================
+
+  /**
+   * Create a tag
+   */
+  createTag(name: string, color?: string): Tag {
+    const id = uuidv4();
+    const now = new Date();
+
+    const stmt = this.db.prepare('INSERT INTO tags (id, name, color, created_at) VALUES (?, ?, ?, ?)');
+    stmt.run(id, name, color || null, now.toISOString());
+
+    logger.info(`Created tag: ${name}`);
+    return { id, name, color, createdAt: now };
+  }
+
+  /**
+   * Get all tags
+   */
+  getAllTags(): Tag[] {
+    const stmt = this.db.prepare('SELECT * FROM tags ORDER BY name');
+    const rows = stmt.all() as any[];
+    return rows.map(row => ({
+      id: row.id,
+      name: row.name,
+      color: row.color,
+      createdAt: new Date(row.created_at)
+    }));
+  }
+
+  /**
+   * Delete tag
+   */
+  deleteTag(id: string): boolean {
+    const stmt = this.db.prepare('DELETE FROM tags WHERE id = ?');
+    const result = stmt.run(id);
+    return result.changes > 0;
+  }
+
+  // ==================== Template Methods ====================
+
+  /**
+   * Create an agent template
+   */
+  createTemplate(data: Omit<AgentTemplate, 'id' | 'createdAt' | 'updatedAt'>): AgentTemplate {
+    const id = uuidv4();
+    const now = new Date();
+
+    const stmt = this.db.prepare(`
+      INSERT INTO agent_templates (id, agent_name, name, description, args_json, tags, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    stmt.run(
+      id,
+      data.agentName,
+      data.name,
+      data.description,
+      data.argsJson,
+      JSON.stringify(data.tags),
+      now.toISOString(),
+      now.toISOString()
+    );
+
+    logger.info(`Created template ${id}: ${data.name}`);
+    return { id, ...data, createdAt: now, updatedAt: now };
+  }
+
+  /**
+   * Get all templates
+   */
+  getAllTemplates(agentName?: string): AgentTemplate[] {
+    let query = 'SELECT * FROM agent_templates';
+    const params: any[] = [];
+
+    if (agentName) {
+      query += ' WHERE agent_name = ?';
+      params.push(agentName);
+    }
+
+    query += ' ORDER BY created_at DESC';
+
+    const stmt = this.db.prepare(query);
+    const rows = stmt.all(...params) as any[];
+    return rows.map(row => ({
+      id: row.id,
+      agentName: row.agent_name,
+      name: row.name,
+      description: row.description,
+      argsJson: row.args_json,
+      tags: JSON.parse(row.tags),
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at)
+    }));
+  }
+
+  /**
+   * Get template by ID
+   */
+  getTemplate(id: string): AgentTemplate | null {
+    const stmt = this.db.prepare('SELECT * FROM agent_templates WHERE id = ?');
+    const row = stmt.get(id) as any;
+    if (!row) return null;
+
+    return {
+      id: row.id,
+      agentName: row.agent_name,
+      name: row.name,
+      description: row.description,
+      argsJson: row.args_json,
+      tags: JSON.parse(row.tags),
+      createdAt: new Date(row.created_at),
+      updatedAt: new Date(row.updated_at)
+    };
+  }
+
+  /**
+   * Delete template
+   */
+  deleteTemplate(id: string): boolean {
+    const stmt = this.db.prepare('DELETE FROM agent_templates WHERE id = ?');
+    const result = stmt.run(id);
+    return result.changes > 0;
+  }
+
+  // ==================== Notification Methods ====================
+
+  /**
+   * Create notification config
+   */
+  createNotification(data: Omit<NotificationConfig, 'id' | 'createdAt'>): NotificationConfig {
+    const id = uuidv4();
+    const now = new Date();
+
+    const stmt = this.db.prepare(`
+      INSERT INTO notifications (id, name, type, config, events, enabled, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    stmt.run(
+      id,
+      data.name,
+      data.type,
+      data.config,
+      JSON.stringify(data.events),
+      data.enabled ? 1 : 0,
+      now.toISOString()
+    );
+
+    logger.info(`Created notification ${id}: ${data.name}`);
+    return { id, ...data, createdAt: now };
+  }
+
+  /**
+   * Get all notifications
+   */
+  getAllNotifications(enabledOnly = false): NotificationConfig[] {
+    let query = 'SELECT * FROM notifications';
+    if (enabledOnly) {
+      query += ' WHERE enabled = 1';
+    }
+
+    const stmt = this.db.prepare(query);
+    const rows = stmt.all() as any[];
+    return rows.map(row => ({
+      id: row.id,
+      name: row.name,
+      type: row.type as any,
+      config: row.config,
+      events: JSON.parse(row.events),
+      enabled: row.enabled === 1,
+      createdAt: new Date(row.created_at)
+    }));
+  }
+
+  /**
+   * Delete notification
+   */
+  deleteNotification(id: string): boolean {
+    const stmt = this.db.prepare('DELETE FROM notifications WHERE id = ?');
+    const result = stmt.run(id);
+    return result.changes > 0;
   }
 }
 
